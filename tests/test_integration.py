@@ -146,7 +146,7 @@ async def test_garmin_sync(hass, hass_client, aioclient_mock):
     aioclient_mock.get(
         f"{GARMIN_BASE_URL}/activitylist-service/activities/search/activities",
         json=[
-            {"activityId": 123, "activityName": "Orzesze Bieganie", "startTimeLocal": f"{yday} 07:00:00", "duration": 3600.5, "distance": 10050.2, "calories": 850, "activityType": {"typeKey": "running"}}
+            {"activityId": 123, "activityName": "Bieganie", "startTimeLocal": f"{yday} 07:00:00", "duration": 3600.5, "distance": 10050.2, "calories": 850, "activityType": {"typeKey": "running"}}
         ],
     )
     entry = await _setup(hass, {CONF_GARMIN_API_KEY: "garmin-key"})
