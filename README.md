@@ -46,7 +46,9 @@ Po dodaniu integracja pobiera historię z Garmina z ostatnich 60 dni, a potem co
 
 ## 2. Aplikacja na Androida
 
-Potrzebny jest Node.js 20+ i darmowe konto [expo.dev](https://expo.dev).
+**Najprościej:** gotowy plik APK jest w zakładce [Releases](../../releases/latest). Otwórz ją na telefonie, pobierz plik `.apk` i zainstaluj (zezwól przeglądarce na instalację aplikacji). GitHub Actions buduje nowy APK automatycznie po każdej zmianie w `app/`; ręcznie: Actions → Android APK → Run workflow. Kolejne wersje instalują się „na” poprzednią, dane zostają.
+
+Własny build przez Expo EAS (potrzebny Node.js 20+ i darmowe konto [expo.dev](https://expo.dev)):
 
 ```bash
 cd app
