@@ -111,13 +111,15 @@ class KalorieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             end = today
             remaining = days
+            received: dict[str, dict] = {}
             while remaining > 0:
                 chunk = min(GARMIN_CHUNK_DAYS, remaining)
                 start = end - timedelta(days=chunk - 1)
-                for day, values in (await self.garmin.async_daily_summaries(start, end)).items():
-                    self.store.set_garmin_day(day, values)
+                received.update(await self.garmin.async_daily_summaries(start, end))
                 end = start - timedelta(days=1)
                 remaining -= chunk
+            for day, values in received.items():
+                self.store.set_garmin_day(day, values)
             activity_start = today - timedelta(days=max(days, 7) - 1)
             for activity in await self.garmin.async_activities(activity_start, today):
                 self.store.set_activity(activity)
@@ -133,5 +135,15 @@ class KalorieCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         self.garmin_status.error = None
         self.garmin_status.last_sync = dt_util.now()
+        if not received:
+            self.garmin_status.error = "Garmin nie zwrócił podsumowań dni za ostatnie dni."
+            _LOGGER.warning("Garmin: brak podsumowań dziennych w odpowiedzi API")
+        elif not any(v.get("total_kcal") for v in received.values()):
+            self.garmin_status.error = (
+                "Garmin przysłał dane dzienne, ale bez rozpoznanych kalorii (nieznany format API)."
+            )
+            _LOGGER.warning(
+                "Garmin: nie rozpoznano pól kalorii. Struktura dnia: %s", self.garmin.last_daily_paths
+            )
         self.store.prune(today)
         await self.store.async_save()

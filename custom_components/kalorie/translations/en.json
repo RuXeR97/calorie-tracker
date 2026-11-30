@@ -64,6 +64,20 @@
           "description": "Kalorie profile (default first)."
         }
       }
+    },
+    "garmin_raw": {
+      "name": "Raw Garmin data",
+      "description": "Returns the raw Garmin Personal API response for one day (diagnostics).",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Day (default today)."
+        },
+        "config_entry_id": {
+          "name": "Profile",
+          "description": "Profile"
+        }
+      }
     }
   }
 }

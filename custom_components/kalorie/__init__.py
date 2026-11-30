@@ -9,8 +9,8 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 from .api import async_register_views
 from .const import CONF_PROFILE_NAME, DOMAIN
 from .coordinator import KalorieCoordinator, KalorieRuntime
+from .garmin import GarminError
 from .store import KalorieData
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ type KalorieConfigEntry = ConfigEntry[KalorieRuntime]
 
 SERVICE_LOG_WEIGHT = "log_weight"
 SERVICE_SYNC_GARMIN = "sync_garmin"
+SERVICE_GARMIN_RAW = "garmin_raw"
 ATTR_ENTRY = "config_entry_id"
 
 LOG_WEIGHT_SCHEMA = vol.Schema(
@@ -39,6 +41,7 @@ LOG_WEIGHT_SCHEMA = vol.Schema(
     }
 )
 SYNC_SCHEMA = vol.Schema({vol.Optional(ATTR_ENTRY): cv.string})
+RAW_SCHEMA = vol.Schema({vol.Optional("date"): cv.date, vol.Optional(ATTR_ENTRY): cv.string})
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> None | bool:
@@ -106,5 +109,27 @@ def _async_register_services(hass: HomeAssistant) -> None:
         await coordinator.async_sync_garmin()
         coordinator.async_set_updated_data(coordinator.compute())
 
+    async def garmin_raw(call: ServiceCall) -> ServiceResponse:
+        """Surowa odpowiedź Garmina z jednego dnia — do diagnozy mapowania pól."""
+        entry = _entry_for_call(hass, call)
+        coordinator = entry.runtime_data.coordinator
+        if coordinator.garmin is None:
+            raise ServiceValidationError("Garmin nie jest skonfigurowany w tym profilu.")
+        day = call.data.get("date") or dt_util.now().date()
+        try:
+            dailies = await coordinator.garmin.async_daily_summaries_raw(day, day)
+            activities = await coordinator.garmin.async_activities_raw(day, day, limit=5)
+        except GarminError as err:
+            raise HomeAssistantError(str(err)) from err
+        return {
+            "date": day.isoformat(),
+            "daily_summaries": dailies,
+            "activities": activities,
+            "parsed": entry.runtime_data.store.garmin_days.get(day.isoformat()),
+        }
+
     hass.services.async_register(DOMAIN, SERVICE_LOG_WEIGHT, log_weight, schema=LOG_WEIGHT_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_GARMIN_RAW, garmin_raw, schema=RAW_SCHEMA, supports_response=SupportsResponse.ONLY
+    )
     hass.services.async_register(DOMAIN, SERVICE_SYNC_GARMIN, sync_garmin, schema=SYNC_SCHEMA)

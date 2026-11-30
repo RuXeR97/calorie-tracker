@@ -27,3 +27,15 @@ sync_garmin:
       selector:
         config_entry:
           integration: kalorie
+
+garmin_raw:
+  fields:
+    date:
+      required: false
+      selector:
+        date:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: kalorie

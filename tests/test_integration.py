@@ -211,3 +211,19 @@ async def test_data_persists_across_reload(hass, hass_client):
     store = entry.runtime_data.store
     assert store.weights["2026-11-01"]["kg"] == 107.0
     assert store.profile["goal_weight_kg"] == 90
+
+
+async def test_garmin_unknown_format_reports_error_and_raw_service(hass, aioclient_mock):
+    today = dt_util.now().date().isoformat()
+    aioclient_mock.post(f"{GARMIN_BASE_URL}{GARMIN_TOKEN_PATH}", text=GARMIN_TOKEN)
+    aioclient_mock.get(
+        f"{GARMIN_BASE_URL}/usersummary-service/v2/dailysummaries",
+        json={"data": [{"calendarDate": today, "movement": {"steps": 100}}]},
+    )
+    aioclient_mock.get(f"{GARMIN_BASE_URL}/activitylist-service/activities/search/activities", json=[])
+    entry = await _setup(hass, {CONF_GARMIN_API_KEY: "garmin-key"})
+    status = entry.runtime_data.coordinator.garmin_status
+    assert status.error and "kalori" in status.error
+    response = await hass.services.async_call(DOMAIN, "garmin_raw", {}, blocking=True, return_response=True)
+    assert response["daily_summaries"]["data"][0]["movement"]["steps"] == 100
+    assert response["parsed"]["steps"] == 100

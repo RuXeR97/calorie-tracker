@@ -119,3 +119,29 @@ def test_build_summary_empty():
     assert s["target_kcal"] is None
     assert s["eaten"]["kcal"] == 0
     assert s["weight"]["last"] is None
+
+
+# ---------------------------------------------------------------- format Garmina
+
+from custom_components.kalorie.garmin import parse_daily  # noqa: E402
+
+
+def test_parse_daily_v1_flat():
+    day, v = parse_daily({"calendarDate": "2026-11-29", "totalKilocalories": 3100, "activeKilocalories": 800, "bmrKilocalories": 2300, "totalSteps": 9000})
+    assert (day, v["total_kcal"], v["active_kcal"], v["bmr_kcal"], v["steps"]) == ("2026-11-29", 3100, 800, 2300, 9000)
+
+
+def test_parse_daily_v2_grouped():
+    item = {
+        "calendarDate": "2026-11-30",
+        "movement": {"steps": 5400, "stepGoal": 8000},
+        "calories": {"total": 1024, "active": 60, "bmr": 964, "consumedGoal": 2500},
+    }
+    _, v = parse_daily(item)
+    assert v == {"total_kcal": 1024, "active_kcal": 60, "bmr_kcal": 964, "steps": 5400}
+
+
+def test_parse_daily_v2_alt_names():
+    item = {"calendarDate": "2026-11-30", "energy": {"burned": {"activeKcal": 300, "restingKcal": 2000}, "goalKcal": 2600}}
+    _, v = parse_daily(item)
+    assert v["active_kcal"] == 300 and v["bmr_kcal"] == 2000 and v["total_kcal"] == 2300

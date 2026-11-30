@@ -64,6 +64,20 @@
           "description": "Profil Kalorie (domyślnie pierwszy)."
         }
       }
+    },
+    "garmin_raw": {
+      "name": "Surowe dane Garmina",
+      "description": "Zwraca surową odpowiedź Garmin Personal API z jednego dnia (diagnostyka).",
+      "fields": {
+        "date": {
+          "name": "Data",
+          "description": "Dzień (domyślnie dziś)."
+        },
+        "config_entry_id": {
+          "name": "Profil",
+          "description": "Profil"
+        }
+      }
     }
   }
 }

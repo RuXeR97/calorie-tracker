@@ -73,14 +73,74 @@ def _num(value: Any) -> float | None:
         return None
 
 
+CAL_WORDS = ("calor", "kcal", "kilocal", "energy")
+CAL_EXCLUDE = ("goal", "consum", "remain", "net", "intake", "target", "food", "deficit", "average", "avg")
+
+
+def _flatten(data: Any, prefix: str = "", out: dict[str, Any] | None = None, depth: int = 0) -> dict[str, Any]:
+    """Spłaszcza zagnieżdżone obiekty do ścieżek 'a.b.c' (małymi literami)."""
+    out = {} if out is None else out
+    if isinstance(data, dict) and depth <= 5:
+        for key, value in data.items():
+            path = f"{prefix}.{key}".lower() if prefix else str(key).lower()
+            if isinstance(value, dict):
+                _flatten(value, path, out, depth + 1)
+            elif isinstance(value, bool):
+                continue
+            elif isinstance(value, (int, float, str)):
+                out[path] = value
+    return out
+
+
+def _pick_calories(flat: dict[str, Any], kind: str) -> float | None:
+    """Kalorie wybrane po kształcie ścieżki, gdy znane nazwy pól nie pasują.
+
+    Działa dla układów typu {"calories": {"total": …, "active": …, "bmr": …}}
+    i podobnych grupowanych odpowiedzi API v2.
+    """
+    words = {
+        "active": ("active",),
+        "bmr": ("bmr", "resting", "basal"),
+        "total": ("total", "burned", "wellness"),
+    }[kind]
+    best: float | None = None
+    for path, value in flat.items():
+        number = _num(value) if not isinstance(value, str) else None
+        if number is None or not any(w in path for w in CAL_WORDS):
+            continue
+        if any(e in path for e in CAL_EXCLUDE):
+            continue
+        if kind == "active" and "inactive" in path:
+            continue
+        if kind == "total" and any(w in path for w in ("active", "bmr", "resting", "basal")):
+            continue
+        if any(w in path for w in words):
+            return number
+        if kind == "total" and best is None and path.rsplit(".", 1)[-1] in (
+            "calories",
+            "kilocalories",
+            "kcal",
+            "value",
+        ):
+            best = number
+    return best
+
+
 def parse_daily(item: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
-    day = _find(item, ("calendarDate", "summaryDate", "date"))
+    day = _find(item, ("calendarDate", "summaryDate", "date", "day"))
     if not day:
         return None
     day = str(day)[:10]
+    flat = _flatten(item)
     total = _num(_find(item, ("totalKilocalories", "totalCalories", "totalKcal")))
     active = _num(_find(item, ("activeKilocalories", "activeCalories", "activeKcal")))
     bmr = _num(_find(item, ("bmrKilocalories", "bmrCalories", "bmrKcal")))
+    if total is None:
+        total = _pick_calories(flat, "total")
+    if active is None:
+        active = _pick_calories(flat, "active")
+    if bmr is None:
+        bmr = _pick_calories(flat, "bmr")
     if total is None and active is not None and bmr is not None:
         total = active + bmr
     steps = _num(_find(item, ("totalSteps", "steps")))
@@ -122,6 +182,7 @@ class GarminClient:
         self._api_key = api_key.strip()
         self._token: str | None = None
         self._token_expires = 0.0
+        self.last_daily_paths: dict[str, Any] = {}
 
     async def _get_token(self, force: bool = False) -> str:
         if not force and self._token and self._token_expires - time.time() > TOKEN_REFRESH_MARGIN:
@@ -190,10 +251,16 @@ class GarminClient:
     async def async_daily_summaries(self, start: date, end: date) -> dict[str, dict[str, Any]]:
         raw = await self.async_daily_summaries_raw(start, end)
         out: dict[str, dict[str, Any]] = {}
-        for item in _as_list(raw, "dailySummaries"):
+        items = _as_list(raw, "dailySummaries")
+        for item in items:
             parsed = parse_daily(item)
             if parsed:
                 out[parsed[0]] = parsed[1]
+        if items:
+            # Struktura jednego dnia (same ścieżki i liczby) — do diagnozy formatu API.
+            self.last_daily_paths = {
+                k: v for k, v in _flatten(items[-1]).items() if not isinstance(v, str) or len(v) <= 40
+            }
         return out
 
     async def async_activities(self, start: date, end: date) -> list[dict[str, Any]]:
