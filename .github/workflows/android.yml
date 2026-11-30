@@ -1,13 +1,12 @@
 name: Android APK
 
-# Buduje APK aplikacji i publikuje go jako release (do pobrania na telefonie).
+# Wydanie wersji: `git tag v0.1.2 && git push origin v0.1.2`.
+# Workflow od razu tworzy wydanie (Marketplace w HA widzi nową wersję integracji),
+# a po zbudowaniu dołącza do niego plik APK na Androida.
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - ".github/workflows/android.yml"
+    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -25,6 +24,19 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+
+      - name: Wydanie (od razu, żeby HA widziało nową wersję integracji)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" \
+            --verify-tag --latest --title "Kalorie $GITHUB_REF_NAME" \
+            --notes "Integracja Home Assistant + aplikacja na Androida. Plik APK pojawi się tu po zakończeniu budowania (ok. 20 min)."
+          # Stare wydania z samym APK: przedpremierowe, żeby Marketplace nie brał ich za wersję integracji.
+          for t in $(gh release list --limit 50 --json tagName --jq '.[].tagName' | grep '^apk-' || true); do
+            gh release edit "$t" --prerelease --latest=false
+          done
 
       - uses: actions/setup-node@v4
         with:
@@ -54,14 +66,18 @@ jobs:
         working-directory: app/android
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Release z plikiem APK
+      - name: APK do wydania
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(node -p "require('./app.json').expo.version")
-          TAG="apk-${VERSION}-${GITHUB_RUN_NUMBER}"
-          cp android/app/build/outputs/apk/release/app-release.apk "kalorie-${VERSION}-${GITHUB_RUN_NUMBER}.apk"
-          gh release create "$TAG" "kalorie-${VERSION}-${GITHUB_RUN_NUMBER}.apk" \
-            --title "Kalorie ${VERSION} (build ${GITHUB_RUN_NUMBER})" \
-            --notes "APK na Androida zbudowany z commita ${GITHUB_SHA::7}. Pobierz plik .apk na telefonie i zainstaluj (zezwól na instalację z tego źródła)." \
-            --latest
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            NAME="kalorie-${GITHUB_REF_NAME#v}.apk"
+            cp "$APK" "$NAME"
+            gh release upload "$GITHUB_REF_NAME" "$NAME" --clobber
+          else
+            NAME="kalorie-dev-${GITHUB_RUN_NUMBER}.apk"
+            cp "$APK" "$NAME"
+            gh release create "dev-${GITHUB_RUN_NUMBER}" "$NAME" --prerelease --latest=false \
+              --title "Wersja testowa ${GITHUB_RUN_NUMBER}" --notes "Build testowy z gałęzi ${GITHUB_REF_NAME} (${GITHUB_SHA::7})."
+          fi

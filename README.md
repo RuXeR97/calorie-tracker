@@ -25,7 +25,7 @@ Szacunek adaptacyjny i garminowy są łączone. Waga szacunku adaptacyjnego roś
 
 ## 1. Instalacja integracji w Home Assistancie
 
-1. Skopiuj folder `custom_components/kalorie` do `config/custom_components/` w HA (przez Samba share, Studio Code Server albo SSH).
+1. **Marketplace (zalecane):** Marketplace → ⋮ → Własne repozytoria → `RuXeR97/calorie-tracker`, kategoria Integracja → Pobierz. Aktualizacje będą przychodzić jak w każdej integracji. Alternatywnie skopiuj folder `custom_components/kalorie` do `config/custom_components/`.
 2. Zrestartuj Home Assistanta.
 3. **Ustawienia → Urządzenia i usługi → Dodaj integrację → Kalorie** i wypełnij:
    - **Nazwa profilu**: czyje posiłki liczymy, np. Twoje imię.
@@ -43,10 +43,13 @@ Po dodaniu integracja pobiera historię z Garmina z ostatnich 60 dni, a potem co
 
 - `kalorie.log_weight` (`weight`, opcjonalnie `date`) zapisuje wagę, np. z automatyzacji wagi łazienkowej.
 - `kalorie.sync_garmin` uruchamia synchronizację z Garminem od razu.
+- `kalorie.garmin_raw` (opcjonalnie `date`) zwraca surową odpowiedź Garmina z jednego dnia — do diagnozy.
 
 ## 2. Aplikacja na Androida
 
-**Najprościej:** gotowy plik APK jest w zakładce [Releases](../../releases/latest). Otwórz ją na telefonie, pobierz plik `.apk` i zainstaluj (zezwól przeglądarce na instalację aplikacji). GitHub Actions buduje nowy APK automatycznie po każdej zmianie w `app/`; ręcznie: Actions → Android APK → Run workflow. Kolejne wersje instalują się „na” poprzednią, dane zostają.
+**Najprościej:** gotowy plik APK jest w zakładce [Releases](../../releases/latest). Otwórz ją na telefonie, pobierz plik `.apk` i zainstaluj (zezwól przeglądarce na instalację aplikacji). Kolejne wersje instalują się „na” poprzednią, dane zostają.
+
+**Nowa wersja** (integracja + APK): podbij `version` w `custom_components/kalorie/manifest.json` i `app/app.json`, potem `git tag v0.1.2 && git push origin v0.1.2`. GitHub Actions od razu tworzy wydanie, które Marketplace w HA pokaże jako aktualizację, a po ok. 20 min dołącza do niego APK. Build testowy bez wydania: Actions → Android APK → Run workflow.
 
 Własny build przez Expo EAS (potrzebny Node.js 20+ i darmowe konto [expo.dev](https://expo.dev)):
 
