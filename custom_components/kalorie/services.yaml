@@ -1,0 +1,29 @@
+log_weight:
+  fields:
+    weight:
+      required: true
+      example: 106.4
+      selector:
+        number:
+          min: 30
+          max: 300
+          step: 0.1
+          unit_of_measurement: kg
+          mode: box
+    date:
+      required: false
+      selector:
+        date:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: kalorie
+
+sync_garmin:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: kalorie

@@ -1,0 +1,69 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Kalorie – new profile",
+        "description": "Profile of the person whose meals and weight are tracked. The Claude API key (console.anthropic.com) is used to read photos of food lists. Generate a Garmin Personal API key at connect.garmin.com/app/settings/personalApiToken.",
+        "data": {
+          "profile_name": "Profile name",
+          "claude_api_key": "Claude API key",
+          "claude_model": "Claude model",
+          "garmin_api_key": "Garmin Personal API key"
+        }
+      }
+    },
+    "error": {
+      "invalid_claude_key": "Claude API rejected the key.",
+      "invalid_garmin_key": "Garmin rejected the key (invalid or expired).",
+      "garmin_unreachable": "Could not reach Garmin."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Kalorie – API keys",
+        "description": "Leave a field empty to keep the saved key.",
+        "data": {
+          "claude_api_key": "New Claude API key",
+          "claude_model": "Claude model",
+          "garmin_api_key": "New Garmin Personal API key"
+        }
+      }
+    },
+    "error": {
+      "invalid_claude_key": "Claude API rejected the key.",
+      "invalid_garmin_key": "Garmin rejected the key (invalid or expired).",
+      "garmin_unreachable": "Could not reach Garmin."
+    }
+  },
+  "services": {
+    "log_weight": {
+      "name": "Log weight",
+      "description": "Stores a weight measurement.",
+      "fields": {
+        "weight": {
+          "name": "Weight",
+          "description": "Weight in kg."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Measurement day (default today)."
+        },
+        "config_entry_id": {
+          "name": "Profile",
+          "description": "Kalorie profile (default first)."
+        }
+      }
+    },
+    "sync_garmin": {
+      "name": "Sync Garmin",
+      "description": "Fetch data from Garmin Connect now.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Profile",
+          "description": "Kalorie profile (default first)."
+        }
+      }
+    }
+  }
+}

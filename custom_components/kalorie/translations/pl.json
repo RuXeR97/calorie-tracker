@@ -1,0 +1,69 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Kalorie – nowy profil",
+        "description": "Profil osoby, której posiłki i wagę liczymy. Klucz Claude API (console.anthropic.com) służy do odczytu zdjęć list produktów. Klucz Garmin Personal API wygenerujesz na connect.garmin.com/app/settings/personalApiToken.",
+        "data": {
+          "profile_name": "Imię / nazwa profilu",
+          "claude_api_key": "Klucz Claude API",
+          "claude_model": "Model Claude",
+          "garmin_api_key": "Klucz Garmin Personal API"
+        }
+      }
+    },
+    "error": {
+      "invalid_claude_key": "Claude API odrzuciło klucz.",
+      "invalid_garmin_key": "Garmin odrzucił klucz (błędny albo wygasł).",
+      "garmin_unreachable": "Nie udało się połączyć z Garminem."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Kalorie – klucze API",
+        "description": "Zostaw pole puste, żeby nie zmieniać zapisanego klucza.",
+        "data": {
+          "claude_api_key": "Nowy klucz Claude API",
+          "claude_model": "Model Claude",
+          "garmin_api_key": "Nowy klucz Garmin Personal API"
+        }
+      }
+    },
+    "error": {
+      "invalid_claude_key": "Claude API odrzuciło klucz.",
+      "invalid_garmin_key": "Garmin odrzucił klucz (błędny albo wygasł).",
+      "garmin_unreachable": "Nie udało się połączyć z Garminem."
+    }
+  },
+  "services": {
+    "log_weight": {
+      "name": "Zapisz wagę",
+      "description": "Zapisuje poranny pomiar wagi.",
+      "fields": {
+        "weight": {
+          "name": "Waga",
+          "description": "Waga w kg."
+        },
+        "date": {
+          "name": "Data",
+          "description": "Dzień pomiaru (domyślnie dziś)."
+        },
+        "config_entry_id": {
+          "name": "Profil",
+          "description": "Profil Kalorie (domyślnie pierwszy)."
+        }
+      }
+    },
+    "sync_garmin": {
+      "name": "Synchronizuj z Garminem",
+      "description": "Pobiera teraz dane z Garmin Connect.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Profil",
+          "description": "Profil Kalorie (domyślnie pierwszy)."
+        }
+      }
+    }
+  }
+}
