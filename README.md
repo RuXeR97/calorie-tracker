@@ -15,6 +15,10 @@ Liczenie kalorii z odręcznych list produktów, codzienna waga i realne zapotrze
 - **`custom_components/kalorie/`**: integracja Home Assistanta (backend). Przechowuje dane, rozmawia z Claude i z Garminem, liczy zapotrzebowanie i wystawia sensory.
 - **`app/`**: aplikacja Expo (React Native, TypeScript). Jeden kod na Androida, iOS i przeglądarkę.
 
+## Typowe posiłki
+
+Zakładka **Typowe**: posiłki, które jecie często (np. owsianka), ze zdjęciem potrawy, składnikami i przypisanymi porami dnia (Śniadanie, II śniadanie, Obiad, Podwieczorek, Kolacja, Przekąska — dowolnie wiele). Przy dodawaniu posiłku aplikacja podpowiada typowe posiłki dla wybranej pory („Pokaż wszystkie” pokazuje resztę); po wybraniu można zmienić gramatury. Najczęściej używane są na początku listy. Posiłek dodany ręcznie albo ze zdjęcia kartki można zapisać jako typowy przyciskiem „Zapisz jako typowy posiłek”. Zdjęcia potraw są w katalogu `config/kalorie/photos/` w HA (więc trafiają do kopii zapasowych).
+
 ## Jak liczy zapotrzebowanie
 
 1. **Z jedzenia i wagi (adaptacyjnie):** średnie spożycie z ostatnich 21 dni minus tempo zmiany wagi (regresja liniowa z pomiarów) × 7700 kcal/kg. Potrzebuje co najmniej 60% dni z zapisanym jedzeniem i 7 pomiarów wagi.
@@ -96,6 +100,9 @@ Wszystkie wywołania wymagają nagłówka `Authorization: Bearer <token HA>`. Op
 | DELETE | `/api/kalorie/weight/{date}` | usunięcie pomiaru |
 | GET/POST | `/api/kalorie/foods` | słownik produktów |
 | GET/PUT | `/api/kalorie/profile` | płeć, rok urodzenia, wzrost, cel, deficyt |
+| GET/POST | `/api/kalorie/templates?category=` | typowe posiłki (lista / nowy, z `photo_base64`) |
+| GET/PUT/DELETE | `/api/kalorie/templates/{id}` | szczegóły / edycja (`remove_photo`) / usunięcie |
+| GET | `/api/kalorie/templates/{id}/photo` | zdjęcie (także przez podpisany `photo_url`) |
 | POST | `/api/kalorie/garmin/sync` | synchronizacja teraz |
 | GET | `/api/kalorie/garmin/raw?date=` | surowa odpowiedź Garmina (admin) |
 

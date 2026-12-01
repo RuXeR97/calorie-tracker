@@ -20,6 +20,7 @@ export default function RootLayout() {
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="meal" options={{ presentation: 'modal', title: 'Posiłek' }} />
+          <Stack.Screen name="template" options={{ presentation: 'modal', title: 'Typowy posiłek' }} />
           <Stack.Screen name="foods" options={{ title: 'Słownik produktów' }} />
         </Stack>
         <StatusBar style="auto" />

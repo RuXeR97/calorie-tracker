@@ -47,3 +47,5 @@ DEFAULT_PROFILE = {
 MEAL_NAMES = ["Śniadanie", "II śniadanie", "Obiad", "Podwieczorek", "Kolacja", "Przekąska"]
 
 API_BASE = "/api/kalorie"
+PHOTO_SUBDIR = ("kalorie", "photos")
+MAX_PHOTO_BYTES = 3 * 1024 * 1024

@@ -16,6 +16,14 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="templates"
+        options={{
+          title: 'Typowe',
+          headerTitle: 'Typowe posiłki',
+          tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="book-open-variant" color={color as string} size={size} />,
+        }}
+      />
+      <Tabs.Screen
         name="progress"
         options={{
           title: 'Postępy',

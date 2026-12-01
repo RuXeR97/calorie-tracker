@@ -12,8 +12,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .calc import item_totals
-from .const import DEFAULT_PROFILE, STORAGE_KEY_PREFIX, STORAGE_VERSION
+from .calc import item_totals, meal_totals
+from .const import DEFAULT_PROFILE, MEAL_NAMES, STORAGE_KEY_PREFIX, STORAGE_VERSION
 
 ACTIVITY_RETENTION_DAYS = 400
 ITEM_FIELDS = ("kcal_100", "protein_100", "fat_100", "carbs_100")
@@ -40,6 +40,7 @@ class KalorieData:
             "foods": {},
             "garmin_days": {},
             "garmin_activities": {},
+            "templates": {},
         }
 
     async def async_load(self) -> None:
@@ -107,6 +108,7 @@ class KalorieData:
             "name": meal.get("name") or "Posiłek",
             "items": self._clean_items(meal.get("items", [])),
             "from_photo": bool(meal.get("from_photo")),
+            "template_id": meal.get("template_id"),
             "added_by": added_by,
             "created_at": now.isoformat(),
         }
@@ -132,6 +134,83 @@ class KalorieData:
         before = len(self.meals)
         self.data["meals"] = [m for m in self.meals if m["id"] != meal_id]
         return len(self.meals) != before
+
+    # ------------------------------------------------------------ typowe posiłki
+
+    @property
+    def templates(self) -> dict[str, dict[str, Any]]:
+        return self.data.setdefault("templates", {})
+
+    @staticmethod
+    def _clean_categories(categories: list[str] | None) -> list[str]:
+        chosen = set(categories or [])
+        return [name for name in MEAL_NAMES if name in chosen]
+
+    def _template_out(self, template: dict[str, Any]) -> dict[str, Any]:
+        out = deepcopy(template)
+        out["totals"] = meal_totals(out.get("items", []))
+        return out
+
+    def list_templates(self, category: str | None = None) -> list[dict[str, Any]]:
+        items = [
+            self._template_out(t)
+            for t in self.templates.values()
+            if not category or category in t.get("categories", [])
+        ]
+        items.sort(key=lambda t: (-t.get("uses", 0), t["name"].lower()))
+        return items
+
+    def get_template(self, template_id: str) -> dict[str, Any] | None:
+        template = self.templates.get(template_id)
+        return self._template_out(template) if template else None
+
+    def add_template(self, data: dict[str, Any], added_by: str | None) -> dict[str, Any]:
+        now = dt_util.now().isoformat()
+        template_id = uuid.uuid4().hex[:12]
+        self.templates[template_id] = {
+            "id": template_id,
+            "name": data["name"].strip(),
+            "categories": self._clean_categories(data.get("categories")),
+            "items": self._clean_items(data["items"]),
+            "photo": False,
+            "uses": 0,
+            "last_used": None,
+            "created_by": added_by,
+            "created_at": now,
+            "updated_at": now,
+        }
+        self._learn_foods(data["items"])
+        return self._template_out(self.templates[template_id])
+
+    def update_template(
+        self, template_id: str, changes: dict[str, Any], edited_by: str | None
+    ) -> dict[str, Any] | None:
+        template = self.templates.get(template_id)
+        if template is None:
+            return None
+        if "name" in changes:
+            template["name"] = changes["name"].strip()
+        if "categories" in changes:
+            template["categories"] = self._clean_categories(changes["categories"])
+        if "items" in changes:
+            template["items"] = self._clean_items(changes["items"])
+            self._learn_foods(changes["items"])
+        template["edited_by"] = edited_by
+        template["updated_at"] = dt_util.now().isoformat()
+        return self._template_out(template)
+
+    def set_template_photo(self, template_id: str, has_photo: bool) -> None:
+        if template := self.templates.get(template_id):
+            template["photo"] = has_photo
+            template["updated_at"] = dt_util.now().isoformat()
+
+    def delete_template(self, template_id: str) -> bool:
+        return self.templates.pop(template_id, None) is not None
+
+    def mark_template_used(self, template_id: str) -> None:
+        if template := self.templates.get(template_id):
+            template["uses"] = template.get("uses", 0) + 1
+            template["last_used"] = dt_util.now().isoformat()
 
     # ------------------------------------------------------------ słownik produktów
 

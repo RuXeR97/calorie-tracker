@@ -145,3 +145,17 @@ def test_parse_daily_v2_alt_names():
     item = {"calendarDate": "2026-11-30", "energy": {"burned": {"activeKcal": 300, "restingKcal": 2000}, "goalKcal": 2600}}
     _, v = parse_daily(item)
     assert v["active_kcal"] == 300 and v["bmr_kcal"] == 2000 and v["total_kcal"] == 2300
+
+
+def test_parse_daily_real_personal_api_v2():
+    # Struktura z prawdziwej odpowiedzi Garmin Personal API (bez identyfikatorów).
+    item = {
+        "calendarDate": "2026-11-30",
+        "source": "garmin",
+        "movement": {"steps": {"goal": 4500, "value": 6354, "distanceInMeters": 5510.0}, "pushes": {}},
+        "calories": {"burnedResting": 2587, "burnedActive": 179, "burnedTotal": 2766},
+        "heartRate": {"minValue": 54, "maxValue": 107, "restingValue": 55},
+        "intensityMinutes": {"goal": 150, "moderate": 0, "vigorous": 0},
+    }
+    _, v = parse_daily(item)
+    assert v == {"total_kcal": 2766, "active_kcal": 179, "bmr_kcal": 2587, "steps": 6354}

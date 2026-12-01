@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from http import HTTPStatus
 from typing import Any
 
@@ -10,6 +10,7 @@ import voluptuous as vol
 from aiohttp import web
 
 from homeassistant.components.http import HomeAssistantView
+from homeassistant.components.http.auth import async_sign_path
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -17,9 +18,10 @@ from homeassistant.util import dt as dt_util
 
 from .calc import item_totals, weights_series
 from .claude import ClaudeError, async_parse_food
-from .const import API_BASE, DOMAIN, MEAL_NAMES
+from .const import API_BASE, DOMAIN, MAX_PHOTO_BYTES, MEAL_NAMES
 from .coordinator import KalorieRuntime
 from .garmin import GarminError
+from .photos import PhotoError, async_delete_photo, async_save_photo, decode_photo, photo_path
 
 DATE_RE = r"^\d{4}-\d{2}-\d{2}$"
 TIME_RE = r"^\d{2}:\d{2}$"
@@ -50,6 +52,7 @@ MEAL_SCHEMA = vol.Schema(
         vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=40)),
         vol.Required("items"): vol.All([ITEM_SCHEMA], vol.Length(min=1, max=60)),
         vol.Optional("from_photo", default=False): bool,
+        vol.Optional("template_id"): vol.Any(None, vol.All(str, vol.Length(max=40))),
     },
     extra=vol.REMOVE_EXTRA,
 )
@@ -110,6 +113,33 @@ FOOD_SCHEMA = vol.Schema(
 )
 
 
+_photo_b64 = vol.All(str, vol.Length(min=100, max=MAX_PHOTO_BYTES * 4 // 3 + 200))
+_categories = vol.All([vol.In(MEAL_NAMES)], vol.Length(max=len(MEAL_NAMES)))
+
+TEMPLATE_SCHEMA = vol.Schema(
+    {
+        vol.Required("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=60)),
+        vol.Optional("categories", default=[]): _categories,
+        vol.Required("items"): vol.All([ITEM_SCHEMA], vol.Length(min=1, max=60)),
+        vol.Optional("photo_base64"): _photo_b64,
+    },
+    extra=vol.REMOVE_EXTRA,
+)
+
+TEMPLATE_UPDATE_SCHEMA = vol.Schema(
+    {
+        vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=60)),
+        vol.Optional("categories"): _categories,
+        vol.Optional("items"): vol.All([ITEM_SCHEMA], vol.Length(min=1, max=60)),
+        vol.Optional("photo_base64"): _photo_b64,
+        vol.Optional("remove_photo", default=False): bool,
+    },
+    extra=vol.REMOVE_EXTRA,
+)
+
+PHOTO_URL_LIFETIME = timedelta(days=2)
+
+
 @callback
 def async_register_views(hass: HomeAssistant) -> None:
     for view in (
@@ -125,6 +155,9 @@ def async_register_views(hass: HomeAssistant) -> None:
         ProfileView,
         GarminSyncView,
         GarminRawView,
+        TemplatesView,
+        TemplateView,
+        TemplatePhotoView,
     ):
         hass.http.register_view(view())
 
@@ -229,6 +262,8 @@ class MealsView(KalorieView):
         runtime = self._runtime(request)
         data = await self._body(request, MEAL_SCHEMA)
         meal = runtime.store.add_meal(data, _user_name(request))
+        if data.get("template_id"):
+            runtime.store.mark_template_used(data["template_id"])
         await runtime.coordinator.async_data_changed()
         return self.json(meal, HTTPStatus.CREATED)
 
@@ -430,3 +465,121 @@ class GarminRawView(KalorieView):
         except GarminError as err:
             return self.json_message(str(err), HTTPStatus.BAD_GATEWAY)
         return self.json({"daily_summaries": dailies, "activities": activities})
+
+
+def _with_photo_url(hass: HomeAssistant, template: dict[str, Any], entry_id: str) -> dict[str, Any]:
+    """Dodaje podpisany adres zdjęcia — działa w <Image> bez nagłówka z tokenem."""
+    template["photo_url"] = (
+        async_sign_path(
+            hass,
+            f"{API_BASE}/templates/{template['id']}/photo?profile={entry_id}&v={template['updated_at'][:19]}",
+            PHOTO_URL_LIFETIME,
+        )
+        if template.get("photo")
+        else None
+    )
+    return template
+
+
+class TemplatesView(KalorieView):
+    """Typowe posiłki: lista (opcjonalnie dla kategorii) i dodawanie."""
+
+    url = f"{API_BASE}/templates"
+    name = "api:kalorie:templates"
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        entry = self._entry(request)
+        category = request.query.get("category") or None
+        templates = [
+            _with_photo_url(hass, t, entry.entry_id)
+            for t in entry.runtime_data.store.list_templates(category)
+        ]
+        return self.json({"templates": templates})
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        entry = self._entry(request)
+        runtime: KalorieRuntime = entry.runtime_data
+        data = await self._body(request, TEMPLATE_SCHEMA)
+        photo = None
+        if data.get("photo_base64"):
+            try:
+                photo = decode_photo(data["photo_base64"])
+            except PhotoError as err:
+                return self.json_message(str(err), HTTPStatus.BAD_REQUEST)
+        template = runtime.store.add_template(data, _user_name(request))
+        if photo:
+            await async_save_photo(hass, template["id"], photo)
+            runtime.store.set_template_photo(template["id"], True)
+            template = runtime.store.get_template(template["id"])
+        await runtime.coordinator.async_data_changed()
+        return self.json(_with_photo_url(hass, template, entry.entry_id), HTTPStatus.CREATED)
+
+
+class TemplateView(KalorieView):
+    url = API_BASE + "/templates/{template_id}"
+    name = "api:kalorie:template"
+
+    async def get(self, request: web.Request, template_id: str) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        entry = self._entry(request)
+        template = entry.runtime_data.store.get_template(template_id)
+        if template is None:
+            return self.json_message("Nie ma takiego posiłku.", HTTPStatus.NOT_FOUND)
+        return self.json(_with_photo_url(hass, template, entry.entry_id))
+
+    async def put(self, request: web.Request, template_id: str) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        entry = self._entry(request)
+        runtime: KalorieRuntime = entry.runtime_data
+        data = await self._body(request, TEMPLATE_UPDATE_SCHEMA)
+        photo = None
+        if data.get("photo_base64"):
+            try:
+                photo = decode_photo(data["photo_base64"])
+            except PhotoError as err:
+                return self.json_message(str(err), HTTPStatus.BAD_REQUEST)
+        template = runtime.store.update_template(template_id, data, _user_name(request))
+        if template is None:
+            return self.json_message("Nie ma takiego posiłku.", HTTPStatus.NOT_FOUND)
+        if photo:
+            await async_save_photo(hass, template_id, photo)
+            runtime.store.set_template_photo(template_id, True)
+        elif data.get("remove_photo"):
+            await async_delete_photo(hass, template_id)
+            runtime.store.set_template_photo(template_id, False)
+        await runtime.coordinator.async_data_changed()
+        return self.json(
+            _with_photo_url(hass, runtime.store.get_template(template_id), entry.entry_id)
+        )
+
+    async def delete(self, request: web.Request, template_id: str) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        runtime = self._runtime(request)
+        if not runtime.store.delete_template(template_id):
+            return self.json_message("Nie ma takiego posiłku.", HTTPStatus.NOT_FOUND)
+        await async_delete_photo(hass, template_id)
+        await runtime.coordinator.async_data_changed()
+        return self.json({"deleted": template_id})
+
+
+class TemplatePhotoView(KalorieView):
+    """Zdjęcie typowego posiłku (token w nagłówku albo podpisany adres)."""
+
+    url = API_BASE + "/templates/{template_id}/photo"
+    name = "api:kalorie:template_photo"
+
+    async def get(self, request: web.Request, template_id: str) -> web.StreamResponse:
+        hass: HomeAssistant = request.app["hass"]
+        template = self._runtime(request).store.templates.get(template_id)
+        path = photo_path(hass, template_id)
+        if (
+            not template
+            or not template.get("photo")
+            or not await hass.async_add_executor_job(path.is_file)
+        ):
+            return self.json_message("Brak zdjęcia.", HTTPStatus.NOT_FOUND)
+        return web.FileResponse(
+            path, headers={"Content-Type": "image/jpeg", "Cache-Control": "private, max-age=604800"}
+        )

@@ -25,6 +25,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -34,7 +36,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "build:android": "npx eas-cli@latest build -p android --profile preview",
-    "export:web": "expo export -p web"
+    "export:web": "expo export -p web",
+    "lint": "expo lint"
   },
   "private": true
 }

@@ -132,9 +132,9 @@ def parse_daily(item: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return None
     day = str(day)[:10]
     flat = _flatten(item)
-    total = _num(_find(item, ("totalKilocalories", "totalCalories", "totalKcal")))
-    active = _num(_find(item, ("activeKilocalories", "activeCalories", "activeKcal")))
-    bmr = _num(_find(item, ("bmrKilocalories", "bmrCalories", "bmrKcal")))
+    total = _num(_find(item, ("totalKilocalories", "burnedTotal", "totalCalories", "totalKcal")))
+    active = _num(_find(item, ("activeKilocalories", "burnedActive", "activeCalories", "activeKcal")))
+    bmr = _num(_find(item, ("bmrKilocalories", "burnedResting", "bmrCalories", "bmrKcal")))
     if total is None:
         total = _pick_calories(flat, "total")
     if active is None:
@@ -143,7 +143,10 @@ def parse_daily(item: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         bmr = _pick_calories(flat, "bmr")
     if total is None and active is not None and bmr is not None:
         total = active + bmr
-    steps = _num(_find(item, ("totalSteps", "steps")))
+    steps_raw = _find(item, ("totalSteps", "steps"))
+    if isinstance(steps_raw, dict):  # API v2: movement.steps = {"value": …, "goal": …}
+        steps_raw = steps_raw.get("value")
+    steps = _num(steps_raw)
     return day, {
         "total_kcal": round(total) if total is not None else None,
         "active_kcal": round(active) if active is not None else None,

@@ -32,6 +32,7 @@ export interface Meal {
   name: string;
   items: FoodItem[];
   from_photo?: boolean;
+  template_id?: string | null;
   added_by?: string | null;
   totals?: Macros;
 }
@@ -137,4 +138,25 @@ export interface ProfileInfo {
   id: string;
   name: string;
   garmin: boolean;
+}
+
+export interface MealTemplate {
+  id: string;
+  name: string;
+  categories: string[];
+  items: FoodItem[];
+  photo: boolean;
+  photo_url: string | null;
+  uses: number;
+  last_used: string | null;
+  totals: Macros;
+  created_by?: string | null;
+}
+
+export interface TemplateInput {
+  name: string;
+  categories: string[];
+  items: FoodItem[];
+  photo_base64?: string;
+  remove_photo?: boolean;
 }

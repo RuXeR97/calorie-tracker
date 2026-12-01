@@ -227,3 +227,63 @@ async def test_garmin_unknown_format_reports_error_and_raw_service(hass, aioclie
     response = await hass.services.async_call(DOMAIN, "garmin_raw", {}, blocking=True, return_response=True)
     assert response["daily_summaries"]["data"][0]["movement"]["steps"] == 100
     assert response["parsed"]["steps"] == 100
+
+
+FAKE_JPEG = __import__("base64").b64encode(b"\xff\xd8\xff\xe0" + b"\x00" * 200).decode()
+
+
+async def test_meal_templates(hass, hass_client, hass_client_no_auth):
+    entry = await _setup(hass)
+    client = await hass_client()
+    oats = {
+        "name": "Owsianka z bananem",
+        "categories": ["Śniadanie", "II śniadanie"],
+        "items": [
+            {"name": "Płatki owsiane", "grams": 60, "kcal_100": 379, "protein_100": 13, "fat_100": 6.5, "carbs_100": 59},
+            {"name": "Banan", "grams": 120, "kcal_100": 97, "protein_100": 1.1, "fat_100": 0.3, "carbs_100": 22},
+        ],
+        "photo_base64": FAKE_JPEG,
+    }
+    resp = await client.post("/api/kalorie/templates", json=oats)
+    assert resp.status == 201, await resp.text()
+    tpl = await resp.json()
+    assert tpl["photo"] is True and "authSig=" in tpl["photo_url"]
+    assert tpl["totals"]["kcal"] == round(227.4 + 116.4, 1)
+
+    resp = await client.post(
+        "/api/kalorie/templates",
+        json={"name": "Kanapki", "categories": ["Kolacja"], "items": [{"name": "Chleb", "grams": 80, "kcal_100": 240}]},
+    )
+    assert resp.status == 201
+
+    breakfast = await (await client.get("/api/kalorie/templates", params={"category": "Śniadanie"})).json()
+    assert [t["name"] for t in breakfast["templates"]] == ["Owsianka z bananem"]
+    all_templates = await (await client.get("/api/kalorie/templates")).json()
+    assert len(all_templates["templates"]) == 2
+
+    # zdjęcie przez podpisany adres, bez nagłówka z tokenem
+    no_auth = await hass_client_no_auth()
+    photo = await no_auth.get(tpl["photo_url"])
+    assert photo.status == 200 and photo.headers["Content-Type"] == "image/jpeg"
+    assert (await no_auth.get(f"/api/kalorie/templates/{tpl['id']}/photo")).status == 401
+
+    # posiłek z szablonu podbija licznik i sortowanie
+    await client.post("/api/kalorie/meals", json={"name": "Śniadanie", "items": oats["items"], "template_id": tpl["id"]})
+    stored = entry.runtime_data.store.templates[tpl["id"]]
+    assert stored["uses"] == 1 and stored["last_used"]
+
+    # edycja: kategorie, usunięcie zdjęcia
+    resp = await client.put(f"/api/kalorie/templates/{tpl['id']}", json={"categories": ["Śniadanie"], "remove_photo": True})
+    updated = await resp.json()
+    assert updated["categories"] == ["Śniadanie"] and updated["photo"] is False and updated["photo_url"] is None
+    assert not (hass.config.path("kalorie", "photos", f"{tpl['id']}.jpg") and __import__("os").path.exists(hass.config.path("kalorie", "photos", f"{tpl['id']}.jpg")))
+
+    # walidacja
+    bad = await client.post("/api/kalorie/templates", json={**oats, "categories": ["Deser"]})
+    assert bad.status == 400
+    bad_photo = await client.post("/api/kalorie/templates", json={**oats, "photo_base64": "A" * 200})
+    assert bad_photo.status == 400
+
+    # usunięcie
+    assert (await client.delete(f"/api/kalorie/templates/{tpl['id']}")).status == 200
+    assert (await client.get(f"/api/kalorie/templates/{tpl['id']}")).status == 404

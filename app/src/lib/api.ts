@@ -2,10 +2,12 @@ import type {
   FoodEntry,
   FoodItem,
   Meal,
+  MealTemplate,
   ParseResult,
   Profile,
   ProfileInfo,
   Summary,
+  TemplateInput,
   WeightPoint,
 } from './types';
 import { type ConnectionSettings, normalizeUrl } from './settings';
@@ -144,7 +146,20 @@ export class KalorieApi {
     return this.request<{ meals: Meal[] }>('/meals', { query: { from, to } });
   }
 
-  addMeal(meal: { date: string; time: string; name: string; items: FoodItem[]; from_photo?: boolean }) {
+  /** Pełny adres zasobu HA (np. podpisanego zdjęcia) — po pierwszym udanym zapytaniu. */
+  absoluteUrl(path: string | null | undefined): string | null {
+    if (!path || !this.activeBase) return null;
+    return `${this.activeBase}${path}`;
+  }
+
+  addMeal(meal: {
+    date: string;
+    time: string;
+    name: string;
+    items: FoodItem[];
+    from_photo?: boolean;
+    template_id?: string | null;
+  }) {
     return this.request<Meal>('/meals', { method: 'POST', body: meal });
   }
 
@@ -182,6 +197,26 @@ export class KalorieApi {
 
   deleteFood(key: string) {
     return this.request<{ deleted: string }>(`/foods/${encodeURIComponent(key)}`, { method: 'DELETE' });
+  }
+
+  templates(category?: string) {
+    return this.request<{ templates: MealTemplate[] }>('/templates', { query: { category } });
+  }
+
+  template(id: string) {
+    return this.request<MealTemplate>(`/templates/${id}`);
+  }
+
+  addTemplate(input: TemplateInput) {
+    return this.request<MealTemplate>('/templates', { method: 'POST', body: input, timeout: 60000 });
+  }
+
+  updateTemplate(id: string, input: Partial<TemplateInput>) {
+    return this.request<MealTemplate>(`/templates/${id}`, { method: 'PUT', body: input, timeout: 60000 });
+  }
+
+  deleteTemplate(id: string) {
+    return this.request<{ deleted: string }>(`/templates/${id}`, { method: 'DELETE' });
   }
 
   profile() {
